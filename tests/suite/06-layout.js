@@ -66,6 +66,12 @@ module.exports = (t) => {
     await h.js("document.querySelector('#tb-file').click()");
     await h.until(() => h.js("!document.querySelector('#menu').hidden"));
     const names = await h.js("document.getAnimations().map((a) => a.animationName).join(',')");
+    // Windows can have "Show animations" switched off (servers, virtual machines, CI runners, or by choice for accessibility).
+    // Chromium then reports "reduce motion", and aRTE must NOT animate. There is nothing to look at on such a machine.
+    if (await h.js("matchMedia('(prefers-reduced-motion: reduce)').matches")) {
+      h.eq(names, '', 'Windows asks for reduced motion, so the menu must not animate');
+      h.skip('Windows has animations turned off here (reduced motion); checked that aRTE respects that, not the animation itself');
+    }
     h.ok(names.includes('drop-down'), `animations running: "${names}"`);
     const clip = async (ms) => h.js(`(() => { document.getAnimations().forEach((a) => { a.pause(); a.currentTime = ${ms}; });
       return getComputedStyle(document.querySelector('#menu')).clipPath; })()`);

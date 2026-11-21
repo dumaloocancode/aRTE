@@ -66,12 +66,18 @@ jobs:
 
       # 5. Build the installer. The first command is the one INSTALL-WINDOWS.bat tries first (it stamps the app name into the .exe).
       #    If that fails for some reason, fall back to the plain build, exactly like the .bat file does.
+      #
+      #    Two details learned from the first real run:
+      #    - "--publish never": on a CI machine electron-builder assumes it should upload the installer to GitHub and
+      #      fails because it has no access token. We only want to BUILD here (publishing comes later, on purpose).
+      #    - the "-c.win...." options are in quotes: PowerShell (the shell used on Windows runners) otherwise splits
+      #      "-c.win.signExecutable=false" into two pieces at the dot, and electron-builder then looks for a FILE with that name.
       - name: Build the installer
         run: |
-          npx electron-builder --win nsis -c.win.signAndEditExecutable=true -c.win.signExecutable=false
+          npx electron-builder --win nsis --publish never "-c.win.signAndEditExecutable=true" "-c.win.signExecutable=false"
           if ($LASTEXITCODE -ne 0) {
             Write-Host "First attempt failed, trying the plain build"
-            npx electron-builder --win nsis
+            npx electron-builder --win nsis --publish never
           }
 
       # 6. Keep the result. "Artifacts" are files a run leaves behind; you can download them from the run page.
@@ -123,10 +129,18 @@ jobs:
           $report = Join-Path $env:TEMP "arte-selftest-latest.txt"
           if (Test-Path $report) {
             Copy-Item $report self-test-report.txt
-            "### aRTE self-test" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
-            '```' | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
-            Get-Content $report | Select-Object -Last 40 | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
-            '```' | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            $out = $env:GITHUB_STEP_SUMMARY
+            "### aRTE self-test" | Out-File -Append -Encoding utf8 $out
+            '```' | Out-File -Append -Encoding utf8 $out
+            # the machine this ran on (first lines of the report), then every failing test with its reason, then the result
+            Get-Content $report | Select-Object -First 3 | Out-File -Append -Encoding utf8 $out
+            "" | Out-File -Append -Encoding utf8 $out
+            "FAILED TESTS:" | Out-File -Append -Encoding utf8 $out
+            $fails = Select-String -Path $report -Pattern '^ (FAIL|SKIP) ' -Context 0,1
+            if ($fails) { $fails | ForEach-Object { $_.Line; $_.Context.PostContext } | Out-File -Append -Encoding utf8 $out } else { "(none)" | Out-File -Append -Encoding utf8 $out }
+            "" | Out-File -Append -Encoding utf8 $out
+            Get-Content $report | Select-Object -Last 4 | Out-File -Append -Encoding utf8 $out
+            '```' | Out-File -Append -Encoding utf8 $out
           } else {
             "The self-test did not produce a report (the app may not have started on this machine)." | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
           }
