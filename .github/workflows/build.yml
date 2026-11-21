@@ -1,0 +1,141 @@
+# aRTE - continuous integration, step 1: "does it still build?"
+#
+# GitHub reads every file in .github/workflows/ and runs it for you on a computer it lends you for a few minutes.
+# This one builds the Windows installer on every push, so a broken build shows up as a red cross on your commit
+# instead of surprising you when you try to share it.
+#
+# Where to look: your repository on github.com -> the "Actions" tab. Each run shows its steps, the output of
+# each step, and (when it works) a downloadable installer under "Artifacts" at the bottom of the run page.
+
+name: Build
+
+# WHEN does it run?
+on:
+  push:
+    branches: [main]        # every time you push to the main branch
+  pull_request:             # and for every pull request (a proposed change), before it is merged
+  workflow_dispatch:        # and a "Run workflow" button in the Actions tab, for when you just want to try it
+
+# Least privilege: this workflow may read the repository and do nothing else (it cannot change your code or settings).
+permissions:
+  contents: read
+
+# If you push twice quickly, stop the older run: only the newest commit matters.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------------------------------------
+  # JOB 1: build the installer. This is the important one.
+  # ---------------------------------------------------------------------------------------------------------
+  installer:
+    name: Build the Windows installer
+    runs-on: windows-latest     # a fresh, empty Windows machine; it is thrown away when the job ends
+    timeout-minutes: 20         # never let a stuck job run (and use up minutes) for hours
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"    # do not go looking for a code-signing certificate (we have none yet)
+
+    steps:
+      # 1. Copy your repository onto that machine.
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      # 2. Install Node.js (same major version you use locally). "cache: npm" keeps downloaded packages between runs, so it is faster.
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # 3. Install the dependencies EXACTLY as listed in package-lock.json ("npm ci" is the strict, repeatable version of "npm install").
+      - name: Install dependencies
+        run: npm ci
+
+      # 4. A very cheap safety net: every script must at least parse. Catches a typo before the (slow) build does.
+      - name: Check that every script parses
+        run: |
+          $files = Get-ChildItem main.js, preload.js, migrate.js, renderer\*.js, bin\*.js, tools\*.js, tests\*.js, tests\suite\*.js
+          $bad = 0
+          foreach ($f in $files) {
+            node --check $f.FullName
+            if ($LASTEXITCODE -ne 0) { Write-Host "SYNTAX ERROR in $($f.Name)"; $bad = 1 }
+          }
+          Write-Host "Checked $($files.Count) files"
+          if ($bad -ne 0) { exit 1 }
+
+      # 5. Build the installer. The first command is the one INSTALL-WINDOWS.bat tries first (it stamps the app name into the .exe).
+      #    If that fails for some reason, fall back to the plain build, exactly like the .bat file does.
+      - name: Build the installer
+        run: |
+          npx electron-builder --win nsis -c.win.signAndEditExecutable=true -c.win.signExecutable=false
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "First attempt failed, trying the plain build"
+            npx electron-builder --win nsis
+          }
+
+      # 6. Keep the result. "Artifacts" are files a run leaves behind; you can download them from the run page.
+      #    They are deleted after 14 days (you do not need old ones, and storage counts against your free allowance).
+      - name: Keep the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: aRTE-installer
+          path: |
+            dist/*.exe
+            dist/latest.yml
+          if-no-files-found: error      # fail loudly if the build "succeeded" but produced no installer
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------------------------------------
+  # JOB 2 (an experiment): run aRTE's own self-test (the 98+ tests) on a GitHub machine.
+  #
+  # The self-test opens a real window and types into it. Whether GitHub's Windows machines can do that well
+  # (they are servers: no screen, maybe no graphics card) is something we have to try. So this job is allowed to
+  # FAIL without turning the whole run red ("continue-on-error"). Read its report to see how far it gets.
+  # Delete this job if it only produces noise.
+  # ---------------------------------------------------------------------------------------------------------
+  self-test:
+    name: Self-test (experiment)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    continue-on-error: true
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run the self-test
+        run: npm test
+
+      # "if: always()" = do this even when the test step failed, because the report is most useful then.
+      - name: Show the report on the run page
+        if: always()
+        run: |
+          $report = Join-Path $env:TEMP "arte-selftest-latest.txt"
+          if (Test-Path $report) {
+            Copy-Item $report self-test-report.txt
+            "### aRTE self-test" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            '```' | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            Get-Content $report | Select-Object -Last 40 | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            '```' | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          } else {
+            "The self-test did not produce a report (the app may not have started on this machine)." | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Keep the full report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-test-report
+          path: self-test-report.txt
+          if-no-files-found: ignore
+          retention-days: 14

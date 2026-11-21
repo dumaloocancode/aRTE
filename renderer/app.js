@@ -328,6 +328,7 @@
       if (!ed._inFix && type !== 'historyUndo' && type !== 'historyRedo') {
         fixSizes(ed);
         if (type.startsWith('deleteContent')) stripBakedStyles(ed);   // Backspace/Delete joined two lines
+        if (type.startsWith('insert')) stripBakedAtCaret(ed);         // text typed where highlighted text used to be
         if (ed._sent) stripSentinels(ed);
         if (type.startsWith('delete')) {
           resetIfBlank(ed);                                           // ...or emptied the whole note (also cut, delete word)
@@ -685,6 +686,7 @@
    *   heading_1   italic_   color_cyan   highlight_pink   bullets_ ...
    * Style commands ("modes") apply to what you type next; press Esc to end the latest one (Ctrl+Space ends all).
    * ==================================================================== */
+  const HL_TEXT = 'rgb(28, 34, 51)';   // the text colour content.css forces on highlighted text, so it reads on yellow / cyan
   const SENT = 'rgb(1, 2, 3)';   // marker used to switch a colour/font/size "off" while typing; stripped on input
   const TYPED_RE = /^(\s*)([a-z][a-z0-9]*)_([a-z0-9#.]*)(?:\s+(\S[\s\S]*?))?\s*$/i;
   const TYPED_NAV_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
@@ -720,7 +722,7 @@
     try { c = document.queryCommandValue('foreColor'); } catch (_) { /* ignore */ }
     const s = getSelection();
     if (!s.rangeCount || !ed.contains(s.anchorNode)) return false;
-    return !!c && c !== SENT && c !== 'rgb(28, 34, 51)' && !closestEl('a') && c !== getComputedStyle(lineBlock(ed) || ed).color;
+    return !!c && c !== SENT && c !== HL_TEXT && !closestEl('a') && c !== getComputedStyle(lineBlock(ed) || ed).color;
   }
   // (queryCommandValue('hiliteColor') is empty for highlighted text, so look at the surrounding elements instead)
   let hlOffAt = null;   // where Esc switched highlight off: the browser holds that as a typing style, the span around the caret still looks highlighted
@@ -805,16 +807,30 @@
   // (color: rgb(242, 242, 242); background-color: transparent; ...). Those freeze the current theme's colours into the
   // note (near-invisible text after a theme change), and our stylesheet forces dark text on anything with a
   // background-color. Drop the ones that only restate what the text would inherit anyway.
+  // The same happens when everything in a highlighted line is deleted and you type again: Chromium copies the highlighted text's
+  // computed colour (HL_TEXT, which only our stylesheet forces) into the new text as an explicit colour. It then outlives the
+  // highlight (after Esc, say) and shows as near-black text on a dark page. Highlighted text gets HL_TEXT from the stylesheet
+  // anyway, so that colour is never worth keeping as an inline style.
+  function unbake(el, base) {
+    const st = el.style;
+    let hit = false;
+    const bg = st.backgroundColor;
+    if (bg === 'transparent' || bg === 'initial' || bg === 'rgba(0, 0, 0, 0)') { st.removeProperty('background-color'); hit = true; }
+    const c = st.color;
+    if (c && (c === HL_TEXT || (el.parentElement && (c === 'inherit' || c === base || c === getComputedStyle(el.parentElement).color)))) { st.removeProperty('color'); hit = true; }
+    if (hit && !el.getAttribute('style')) el.removeAttribute('style');
+  }
   function stripBakedStyles(ed) {
     const base = getComputedStyle(ed).color;                      // the note's own default text colour
-    for (const el of ed.querySelectorAll('[style]')) {
-      const st = el.style;
-      let hit = false;
-      const bg = st.backgroundColor;
-      if (bg === 'transparent' || bg === 'initial' || bg === 'rgba(0, 0, 0, 0)') { st.removeProperty('background-color'); hit = true; }
-      const c = st.color;
-      if (c && el.parentElement && (c === 'inherit' || c === base || c === getComputedStyle(el.parentElement).color)) { st.removeProperty('color'); hit = true; }
-      if (hit && !el.getAttribute('style')) el.removeAttribute('style');
+    for (const el of ed.querySelectorAll('[style]')) unbake(el, base);
+  }
+  // Cheap version for typing: only the elements around the caret (the text that was just typed).
+  function stripBakedAtCaret(ed) {
+    const s = getSelection();
+    if (!s.rangeCount || !ed.contains(s.anchorNode)) return;
+    const base = getComputedStyle(ed).color;
+    for (let el = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement; el && el !== ed; el = el.parentElement) {
+      if (el.hasAttribute('style')) unbake(el, base);
     }
   }
 
