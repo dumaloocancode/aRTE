@@ -13,6 +13,8 @@ const GLASS = winBuild >= 22621 && !process.env.RN_NO_GLASS;
 // `aRTE --test` runs the built-in self-test (see tests/ and docs/ISSUES.md). It uses a throwaway profile so it never
 // touches your real notes and can run while a normal aRTE window is open.
 const TEST_MODE = process.argv.includes('--test');
+// Developer tools (F12, Ctrl+Shift+I, View menu) exist only when running from source (`npm start`), never in the installed app.
+const DEV_TOOLS = !app.isPackaged;
 if (TEST_MODE) {
   try { // tidy up leftovers from earlier runs that could not delete their profile
     for (const n of fs.readdirSync(os.tmpdir())) {
@@ -306,6 +308,7 @@ function start() {
         nodeIntegration: false,
         sandbox: true,
         spellcheck: true,
+        devTools: DEV_TOOLS,
         backgroundThrottling: false, // keep reminder timers accurate when minimised
       },
     });
@@ -415,7 +418,8 @@ function start() {
           { type: 'separator' },
           { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' },
           { type: 'separator' },
-          { role: 'togglefullscreen' }, { role: 'toggleDevTools' },
+          { role: 'togglefullscreen' },
+          ...(DEV_TOOLS ? [{ role: 'toggleDevTools' }] : []),
         ],
       },
       {
@@ -458,7 +462,7 @@ function start() {
     try {
       summary = await selfTest.run({
         win, userData: userData(), exportDir: process.env.RN_TEST_SAVE_DIR, appName: app.getName(), version: app.getVersion(),
-        glass: GLASS, winBuild, migrate: require('./migrate'),
+        glass: GLASS, winBuild, migrate: require('./migrate'), packaged: app.isPackaged,
       });
     } catch (err) {
       summary = { ok: false, crashed: true, headline: 'SELF-TEST COULD NOT RUN', text: `Self-test crashed: ${(err && err.stack) || err}`, failures: [] };

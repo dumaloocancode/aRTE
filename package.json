@@ -1,7 +1,7 @@
 {
   "name": "arte",
   "productName": "aRTE",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "description": "aRTE - a Rich Text Editor. Notepad, but with tabs, rich text, typed commands, reminders and a glass UI.",
   "main": "main.js",
   "author": "Parth",

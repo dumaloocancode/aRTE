@@ -60,7 +60,8 @@ function makeHelpers(ctx, win) {
     },
 
     // ---- reading the page
-    html: () => js(`${ED}.innerHTML`),
+    html: () => js(`${ED}.innerHTML`),                       // the live page, exactly as the browser left it
+    saved: () => js('window.__rn.tidyHtml()'),               // what is stored / exported: the same note, tidied (no <p> around blocks, no loose text)
     text: () => js(`${ED}.innerText`),
     hint: () => js("document.querySelector('#st-mode').textContent"),
     baseColor: () => js(`getComputedStyle(${ED}).color`),

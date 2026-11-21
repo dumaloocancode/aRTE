@@ -117,10 +117,12 @@ svg.ic { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-wid
 #editors { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 /* The whole pane is the text area, like Notepad: no card, no border, click anywhere to type */
 .editor { flex: 1 0 auto; background: transparent; padding: 18px 28px 60px; outline: none; user-select: text; color: var(--text); position: relative; cursor: text; }
-.editor[data-empty="1"]::before { content: "Start typing…"; position: absolute; color: var(--muted); opacity: .6; pointer-events: none; }
+.editor[data-empty="1"]::before { content: "What's on your mind?"; position: absolute; color: var(--muted); opacity: .6; pointer-events: none; }
 .editor[data-empty="1"] > :first-child { min-height: 1.5em; }
 .editor a { cursor: text; }
 body.ctrl .editor a { cursor: pointer; }
+/* Highlighted text is forced to dark text (content.css), and the caret would follow it: dark navy on a dark page, invisible. */
+:root[data-theme="dark"] .editor { caret-color: #fff; }
 .editor ::selection { background: rgba(79,91,213,.28); }
 
 /* Reminder banner */

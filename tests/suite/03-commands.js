@@ -49,7 +49,7 @@ module.exports = (t) => {
   t.test('ISS-13a', 'Lists made with a command are clean HTML (no <p> around the <ul>)', async (h) => {
     await h.reset();
     await h.type('bullets_'); await h.enter(); await h.type('one'); await h.enter(); await h.type('two');
-    h.eq(await h.html(), '<ul><li>one</li><li>two</li></ul>');
+    h.eq(await h.saved(), '<ul><li>one</li><li>two</li></ul>');
   });
 
   t.test('CMD-04', 'A checklist command makes a checklist', async (h) => {

@@ -12,7 +12,7 @@ const { makeHelpers, Skip, sleep } = require('./helpers');
 
 const SUITES = [
   './suite/01-startup', './suite/02-fonts', './suite/03-commands', './suite/04-styles',
-  './suite/05-indent', './suite/06-layout', './suite/07-reminders', './suite/08-files', './suite/09-tabs-images',
+  './suite/05-indent', './suite/06-layout', './suite/07-reminders', './suite/08-files', './suite/09-tabs-images', './suite/10-undo-and-typed-styles',
 ];
 const TEST_TIMEOUT = 30000;
 

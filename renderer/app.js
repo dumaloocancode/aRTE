@@ -164,6 +164,7 @@
   function sanitizeHtml(html, { paste = false } = {}) {
     const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
     walkClean(doc.body, paste);
+    tidyTree(doc.body);
     return doc.body.innerHTML;
   }
 
@@ -253,7 +254,7 @@
   function captureTab(t) {
     const ed = editors.get(t.id);
     if (!ed || !ed._dirty) return;
-    t.html = ed.innerHTML;
+    t.html = tidyHtmlOf(ed);
     t.text = ed.innerText.replace(/ /g, ' ');
     t.first = firstLineOf(ed);
     ed._dirty = false;
@@ -321,12 +322,18 @@
       ed._dirty = true;
       tab.updated = Date.now();
       if (imgSel) placeImgBox();                // typing may move or delete the picture
-      fixSizes(ed);
-      if (ev.inputType && ev.inputType.startsWith('deleteContent')) stripBakedStyles(ed);   // Backspace/Delete joined two lines
-      if (ev.inputType && ev.inputType.startsWith('delete')) resetIfBlank(ed);              // ...or emptied the whole note (also cut, delete word)
-      if (ed._sent) stripSentinels(ed);
-      fixNestedLists(ed);
-      wrapLooseRoot(ed);
+      const type = ev.inputType || '';
+      // Small fix-ups of what the browser just did. Never during Undo/Redo, and never while one of our own editing commands is
+      // running: the browser's undo history refers to the page exactly as it is, so it must not be changed behind its back.
+      if (!ed._inFix && type !== 'historyUndo' && type !== 'historyRedo') {
+        fixSizes(ed);
+        if (type.startsWith('deleteContent')) stripBakedStyles(ed);   // Backspace/Delete joined two lines
+        if (ed._sent) stripSentinels(ed);
+        if (type.startsWith('delete')) {
+          resetIfBlank(ed);                                           // ...or emptied the whole note (also cut, delete word)
+          reassertTypedModes();                                       // the browser forgets a typing style when text is deleted
+        }
+      }
       markEmpty(ed);
       const first = firstLineOf(ed);
       if (first !== tab.first) {
@@ -391,26 +398,41 @@
     const squash = (x) => x.replace(/[\s​]/g, '');
     if (squash(s.toString()) !== squash(ed.textContent)) return false;
     clearTypedModes();
+    // Turn the note into plain paragraphs FIRST, then delete. In this order the browser undoes the deletion and the change of block
+    // type as two clean steps. Deleting first leaves an empty heading / list / indent that Chromium cannot restore on Ctrl+Z
+    // (for an indent the text was lost altogether).
+    ed._inFix = true;
+    try {
+      if (ed.querySelector('ul,ol,blockquote')) document.execCommand('outdent');   // lists and indents step out; quotes become paragraphs below
+      document.execCommand('formatBlock', false, 'p');                              // heading, code block, quote... -> plain paragraph
+      document.execCommand('selectAll');
+    } finally { ed._inFix = false; }
     document.execCommand('delete');
-    for (let i = 0; i < 4; i++) {                       // step out of whatever the first line was: list, quote, indent
-      const n = getSelection().anchorNode;
-      const el = n && (n.nodeType === 1 ? n : n.parentElement);
-      if (!el || !ed.contains(el)) break;
-      const li = el.closest('li');
-      if (li) { document.execCommand(li.closest('ul,ol').tagName === 'OL' ? 'insertOrderedList' : 'insertUnorderedList'); continue; }
-      if (el.closest('blockquote')) { document.execCommand('outdent'); continue; }
-      break;
-    }
-    document.execCommand('formatBlock', false, 'p');    // heading, code block... -> plain paragraph
-    resetIfBlank(ed);
+    resetIfBlank(ed);                                   // safety net: still something other than one empty paragraph
     return true;
   }
-  // Safety net for other ways of emptying a note (cut, menus, pictures only...): the note is blank but kept a heading/list/style
+  // The note is blank but kept a heading / list / quote from its first line: make it a plain paragraph again.
+  // Done with editing commands (not by replacing the page) so that Ctrl+Z still brings everything back.
   function resetIfBlank(ed) {
     if (ed.textContent.replace(/[\s​]/g, '') !== '' || ed.querySelector('img,table,hr') || ed.innerHTML === '<p><br></p>') return;
-    ed.innerHTML = '<p><br></p>';
-    const r = document.createRange(); r.setStart(ed.firstChild, 0); r.collapse(true);
-    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    ed._inFix = true;
+    try {
+      for (let i = 0; i < 4; i++) {                     // step out of a list, quote or indent
+        const n = getSelection().anchorNode;
+        const el = n && (n.nodeType === 1 ? n : n.parentElement);
+        if (!el || !ed.contains(el)) break;
+        const li = el.closest('li');
+        if (li) { document.execCommand(li.closest('ul,ol').tagName === 'OL' ? 'insertOrderedList' : 'insertUnorderedList'); continue; }
+        if (el.closest('blockquote')) { document.execCommand('outdent'); continue; }
+        break;
+      }
+      document.execCommand('formatBlock', false, 'p'); // heading, code block... -> plain paragraph
+    } finally { ed._inFix = false; }
+    if (ed.innerHTML !== '<p><br></p>') {               // last resort (loses Undo for this step)
+      ed.innerHTML = '<p><br></p>';
+      const r = document.createRange(); r.setStart(ed.firstChild, 0); r.collapse(true);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    }
   }
 
   function onEditorKeydown(e) {
@@ -687,16 +709,31 @@
     if (qs('strikeThrough')) add('strike', 'Strikethrough', () => exec('strikeThrough'));
     if (qs('subscript')) add('sub', 'Subscript', () => exec('subscript'));
     if (qs('superscript')) add('sup', 'Superscript', () => exec('superscript'));
+    if (caretColourOn(ed)) add('color', 'Colour', () => exec('foreColor', SENT));
+    if (caretHighlightOn(ed)) add('highlight', 'Highlight', () => exec('hiliteColor', SENT));
+    return eff;
+  }
+  // Is a text colour (other than the default) in effect at the caret? content.css forces dark text on highlighted spans; that is
+  // not a colour the user chose.
+  function caretColourOn(ed) {
     let c = '';
     try { c = document.queryCommandValue('foreColor'); } catch (_) { /* ignore */ }
-    // content.css forces dark text on highlighted spans; that is not a colour the user chose
-    if (c && c !== SENT && c !== 'rgb(28, 34, 51)' && !inLink && c !== getComputedStyle(blk || ed).color) add('color', 'Colour', () => exec('foreColor', SENT));
-    // (queryCommandValue('hiliteColor') is empty for highlighted text, so look at the surrounding elements instead)
+    const s = getSelection();
+    if (!s.rangeCount || !ed.contains(s.anchorNode)) return false;
+    return !!c && c !== SENT && c !== 'rgb(28, 34, 51)' && !closestEl('a') && c !== getComputedStyle(lineBlock(ed) || ed).color;
+  }
+  // (queryCommandValue('hiliteColor') is empty for highlighted text, so look at the surrounding elements instead)
+  let hlOffAt = null;   // where Esc switched highlight off: the browser holds that as a typing style, the span around the caret still looks highlighted
+  function markHighlightOff() { const s = getSelection(); hlOffAt = s.rangeCount ? { node: s.anchorNode, offset: s.anchorOffset } : null; }
+  function caretHighlightOn(ed) {
+    const s = getSelection();
+    if (!s.rangeCount || !ed.contains(s.anchorNode)) return false;
+    if (hlOffAt && s.anchorNode === hlOffAt.node && s.anchorOffset === hlOffAt.offset) return false;
     for (let el = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement; el && el !== ed; el = el.parentElement) {
       const bg = el.style && el.style.backgroundColor;
-      if (bg && bg !== 'transparent' && bg !== SENT && !/^rgba\(0, 0, 0, 0\)$/.test(bg)) { add('highlight', 'Highlight', () => exec('hiliteColor', SENT)); break; }
+      if (bg && bg !== 'transparent' && bg !== SENT && !/^rgba\(0, 0, 0, 0\)$/.test(bg)) return true;
     }
-    return eff;
+    return false;
   }
 
   function renderModeHint() {
@@ -722,48 +759,35 @@
   }
   const parseColorArg = (a) => resolveColor(a) || (/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(a) ? resolveColor(`#${a}`) : null);
 
-  // Chromium can leave block elements inside a paragraph (<p><ul>…</ul></p>, <p><blockquote>…</blockquote></p>, <p><p>…</p></p>)
-  // after list / indent / outdent. That is not valid HTML: on reload it turns into extra blank paragraphs. Flatten it as you type.
+  /* Tidying the note's structure.
+   * Chromium can leave block elements inside a paragraph (<p><ul>…</ul></p>, <p><pre>…</pre></p>, <p><blockquote>…</blockquote></p>)
+   * after a list / indent / code-block change, and text can sit loose directly in the editor. That is fine on screen, but it is not
+   * valid HTML: reloaded, it turns into extra blank paragraphs. So the note is tidied when it is SAVED, EXPORTED or LOADED, on a copy.
+   * It is never rewritten while you edit: changing the live page behind the browser's back breaks Ctrl+Z (the browser's undo
+   * history then no longer matches the page, and Undo loses text). These functions only ever touch a tree that is not on screen. */
   const NESTED_BLOCK = 'p > ul, p > ol, p > blockquote, p > p, p > h1, p > h2, p > h3, p > h4, p > pre, p > table, p > hr, p > div';
   const isBlockEl = (n) => n.nodeType === 1 && /^(UL|OL|BLOCKQUOTE|P|H[1-4]|PRE|TABLE|HR|DIV)$/.test(n.tagName);
-  function fixNestedLists(ed) {
-    const bad = ed.querySelectorAll(NESTED_BLOCK);
-    if (!bad.length) return;
-    const s = getSelection();
-    const a = s.rangeCount ? [s.anchorNode, s.anchorOffset] : null;
+  function flattenNested(root) {
     const done = new Set();
-    for (const child of bad) {
+    for (const child of root.querySelectorAll(NESTED_BLOCK)) {
       const p = child.parentElement;
       if (!p || p.tagName !== 'P' || done.has(p)) continue;
       done.add(p);
       const frag = document.createDocumentFragment();
       let run = null;                       // loose inline content between the blocks goes into paragraphs of its own
-      let firstEmpty = null;
       for (const n of [...p.childNodes]) {
         if (isBlockEl(n)) { run = null; frag.appendChild(n); continue; }
         if (n.nodeType === 3 && !n.nodeValue.trim()) continue;
         if (!run) { run = document.createElement('p'); frag.appendChild(run); }
         run.appendChild(n);
-        if (n.nodeName === 'BR' && !firstEmpty) firstEmpty = run;
       }
       p.replaceWith(frag);
-      if (a && a[0] === p) { a[0] = firstEmpty || ed; a[1] = 0; }
     }
-    if (a && a[0] && a[0].isConnected && ed.contains(a[0])) s.collapse(a[0], a[1]);
   }
-
-  // Text or a <br> sitting directly in the editor (e.g. after stepping out of an indent) gets a paragraph of its own.
-  function wrapLooseRoot(ed) {
-    const kids = [...ed.childNodes];
-    if (!kids.some((n) => !isBlockEl(n) && !(n.nodeType === 3 && !n.nodeValue.trim()))) return;
-    const s = getSelection();
-    const inEd = s.rangeCount && ed.contains(s.anchorNode);
-    let aNode = inEd ? s.anchorNode : null; let aOff = inEd ? s.anchorOffset : 0;
-    const before = aNode === ed ? kids[aOff - 1] : null;      // caret sat between root children: remember its neighbours
-    const after = aNode === ed ? kids[aOff] : null;
+  // Text or a <br> sitting directly in the editor gets a paragraph of its own.
+  function wrapLoose(root) {
     let run = null;
-    let caretHost = null;
-    for (const n of kids) {
+    for (const n of [...root.childNodes]) {
       if (isBlockEl(n)) { run = null; continue; }
       if (!run) {
         if (n.nodeType === 3 && !n.nodeValue.trim()) continue;
@@ -771,11 +795,11 @@
         n.before(run);
       }
       run.appendChild(n);
-      if (n === before || (!caretHost && n === after)) caretHost = run;
     }
-    if (aNode === ed && caretHost) { aNode = caretHost; aOff = caretHost.firstChild && caretHost.firstChild.nodeName === 'BR' ? 0 : caretHost.childNodes.length; }
-    if (aNode && aNode.isConnected) s.collapse(aNode, aOff);
   }
+  function tidyTree(root) { flattenNested(root); wrapLoose(root); return root; }
+  // The note's HTML for saving: the live note is copied and the copy is tidied.
+  function tidyHtmlOf(ed) { return tidyTree(ed.cloneNode(true)).innerHTML; }
 
   // Joining two lines with Backspace/Delete makes Chromium copy the look of the moved text into inline styles
   // (color: rgb(242, 242, 242); background-color: transparent; ...). Those freeze the current theme's colours into the
@@ -842,13 +866,15 @@
       check: (a) => { const c = parseColorArg(a); return c ? okv(c) : bad('Use a colour, e.g. color_cyan, color_red or color_#ff8800'); },
       start: (c) => exec('foreColor', c),
       end: () => exec('foreColor', SENT),
-      active: () => true,
+      active: () => { const ed = activeEditor(); return !!ed && caretColourOn(ed); },
     }),
     highlight: mode({
       label: (a) => `Highlight${a ? ` ${a}` : ''}`,
       check: (a) => { const c = a ? parseColorArg(a) : '#fff176'; return c ? okv(c) : bad('Use highlight_ or e.g. highlight_pink, highlight_#a5f3b0'); },
       start: (c) => exec('hiliteColor', c),
       end: () => exec('hiliteColor', SENT),
+      // (a highlight that was just started is only a typing style the page cannot show yet, so there is nothing to read back:
+      // it counts as on until Esc removes it from typedModes)
     }),
     font: mode({
       label: (a, f) => `Font ${f}`,
@@ -963,8 +989,19 @@
     return true;
   }
   function startTypedMode(tok) {
+    if (tok.def.key === 'highlight') hlOffAt = null;
     tok.def.start(tok.chk.value);
-    typedModes.push({ key: tok.def.key, text: tok.def.label(tok.arg, tok.chk.value), end: tok.def.end, active: tok.def.active });
+    typedModes.push({ key: tok.def.key, text: tok.def.label(tok.arg, tok.chk.value), end: tok.def.end, active: tok.def.active, start: () => tok.def.start(tok.chk.value) });
+    renderModeHint();
+  }
+  // The browser keeps the style a command switched on ("the next letters are orange") only until the caret changes, and Backspace /
+  // Delete change it. Put back every typed style that is still on: each one knows how to switch itself on (and none of them toggles).
+  function reassertTypedModes() {
+    const ed = activeEditor();
+    const s = getSelection();
+    if (!ed || !typedModes.length || !s.rangeCount || !s.isCollapsed || !ed.contains(s.anchorNode)) return;
+    ed._inFix = true;
+    try { for (const m of typedModes) m.start(); } finally { ed._inFix = false; }
     renderModeHint();
   }
   // A line made only of commands: one optional block command, then style commands ("heading_1 color_orange",
@@ -1064,11 +1101,8 @@
     s.removeAllRanges(); s.addRange(range);
     document.execCommand('delete');                               // one undo step removes the command word
 
-    if (def.kind === 'mode') {
-      def.start(chk.value);
-      typedModes.push({ key: def.key, text: def.label(arg, chk.value), end: def.end, active: def.active });
-      renderModeHint();
-    } else def.run(chk.value);
+    if (def.kind === 'mode') startTypedMode({ def, arg, chk });
+    else def.run(chk.value);
 
     if (rest) {                                                   // "heading_1 My title": keep the text, Enter carries on as normal
       const b = lineBlock(ed) || blk;
@@ -1087,13 +1121,14 @@
       const m = typedModes.pop();
       if (!m.active()) continue;
       m.end();
+      if (m.key === 'highlight') markHighlightOff();
       ed._sent = true;
       renderModeHint();
       return true;
     }
     const eff = activeEffects();
     if (eff.length) {
-      eff.forEach((f) => f.end());
+      eff.forEach((f) => { f.end(); if (f.key === 'highlight') markHighlightOff(); });
       ed._sent = true;
       renderModeHint();
       return true;
@@ -1328,6 +1363,7 @@
   document.addEventListener('selectionchange', () => {
     const ed = activeEditor();
     const s = getSelection();
+    if (hlOffAt && s.rangeCount && (s.anchorNode !== hlOffAt.node || s.anchorOffset !== hlOffAt.offset)) hlOffAt = null;   // the caret moved on
     if (ed && s.rangeCount && ed.contains(s.anchorNode)) {
       savedRange = s.getRangeAt(0).cloneRange();
       updateToolbarState();
@@ -2014,7 +2050,7 @@
     const ed = activeEditor();
     return {
       title: tabTitle(t),
-      html: sanitizeHtml(ed.innerHTML),
+      html: sanitizeHtml(tidyHtmlOf(ed)),
       text: ed.innerText.replace(/ /g, ' '),
       meta: { priority: t.priority, created: t.created, reminder: t.reminder ? { at: t.reminder.at, note: t.reminder.note } : null },
       preferFmt: preferFmt || t.fmt || 'rnote',
@@ -2184,5 +2220,5 @@
   init();
 
   // Small hook for automated tests.
-  window.__rn = { get state() { return state; }, runCmd, startupArrange, selectImage, sanitizeHtml, checkReminders, showAttention, span, rel, mute: false };
+  window.__rn = { get state() { return state; }, runCmd, startupArrange, selectImage, sanitizeHtml, tidyHtml: () => tidyHtmlOf(activeEditor()), checkReminders, showAttention, span, rel, mute: false };
 })();

@@ -77,4 +77,22 @@ module.exports = (t) => {
     }
     h.ok(clean.includes('https://ok.example'), 'a normal https link was removed');
   });
+
+  // SEC-02: no developer tools in the installed app (F12 / Ctrl+Shift+I / View menu); they stay available from source for development
+  t.test('SEC-02', 'Developer tools (F12) are disabled in the installed app and stay available when run from source', async (h) => {
+    const { Menu } = require('electron');
+    const inMenu = (items) => items.some((i) => (i.role || '').toLowerCase() === 'toggledevtools' || (i.submenu && inMenu(i.submenu.items)));
+    const menu = Menu.getApplicationMenu();
+    const hasItem = !!menu && inMenu(menu.items);
+    if (h.ctx.packaged) {
+      h.ok(!hasItem, 'the View menu still has "Toggle Developer Tools"');
+      h.wc.openDevTools();
+      await h.sleep(400);
+      h.ok(!h.wc.isDevToolsOpened(), 'developer tools opened');
+      await h.key('F12');
+      h.ok(!h.wc.isDevToolsOpened(), 'F12 opened developer tools');
+    } else {
+      h.ok(hasItem, 'the View menu should have "Toggle Developer Tools" when running from source');
+    }
+  });
 };
