@@ -1,0 +1,63 @@
+{
+  "name": "arte",
+  "productName": "aRTE",
+  "version": "0.1.0",
+  "description": "aRTE - a Rich Text Editor. Notepad, but with tabs, rich text, typed commands, reminders and a glass UI.",
+  "main": "main.js",
+  "author": "Parth",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis",
+    "dist:dir": "electron-builder --win dir",
+    "test": "node bin/arte.js --test --test-quiet",
+    "icon": "electron tools/make-icon.js"
+  },
+  "build": {
+    "appId": "com.arte.app",
+    "productName": "aRTE",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "tests/**/*",
+      "migrate.js",
+      "renderer/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "aRTE"
+    },
+    "fileAssociations": [
+      {
+        "ext": "rnote",
+        "name": "aRTE Note",
+        "description": "aRTE note",
+        "role": "Editor"
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0"
+  },
+  "bin": {
+    "arte": "bin/arte.js"
+  }
+}

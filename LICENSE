@@ -1,0 +1,62 @@
+"Commons Clause" License Condition v1.0
+
+The Software is provided to you by the Licensor under the License, as defined
+below, subject to the following condition.
+
+Without limiting other conditions in the License, the grant of rights under the
+License will not include, and the License does not grant to you, the right to
+Sell the Software.
+
+For purposes of the foregoing, "Sell" means practicing any or all of the rights
+granted to you under the License to provide to third parties, for a fee or
+other consideration (including without limitation fees for hosting or
+consulting/ support services related to the Software), a product or service
+whose value derives, entirely or substantially, from the functionality of the
+Software. Any license notice or attribution required by the License must also
+include this Commons Clause License Condition notice.
+
+Software: aRTE
+License: MIT
+Licensor: Parthsarathi Dwivedi
+
+--------------------------------------------------------------------------------
+
+Notice from the Licensor (part of these terms)
+
+aRTE is meant to be free. You may use it for any purpose, including at work,
+and you may copy, modify and share it free of charge. What you may not do is
+Sell it. For the avoidance of doubt, "Sell" includes distributing the Software,
+or any modified or derived version of it, behind a paywall, subscription,
+licence fee or in-app purchase; selling it through an app store or marketplace;
+bundling it into a paid product; and charging for access to it or for hosting
+it. Only the Licensor may decide whether aRTE, or any edition of it, is ever
+offered for a fee.
+
+Any attempt to Sell the Software outside this condition is a breach of these
+terms. The licence granted to you then ends automatically, and the Licensor
+reserves all remedies available under copyright law, including takedown
+requests and legal action.
+
+--------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Parthsarathi Dwivedi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

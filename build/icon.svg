@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- aRTE icon "Prompt": an a with a neon cursor bar (a nod to typed commands). Source for icon.png / icon.ico: run  npm run icon -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d0d14"/><stop offset="1" stop-color="#21163f"/></linearGradient>
+    <linearGradient id="neon" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c6ff4d"/><stop offset="1" stop-color="#25e4ff"/></linearGradient>
+    <filter id="glow" x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation="7"/></filter>
+  </defs>
+  <rect width="256" height="256" rx="60" fill="url(#bg)"/>
+  <circle cx="86" cy="118" r="34" fill="none" stroke="#fff" stroke-width="17"/>
+  <line x1="120" y1="84" x2="120" y2="152" stroke="#fff" stroke-width="17" stroke-linecap="round"/>
+  <rect x="140" y="152" width="64" height="17" rx="8.5" fill="url(#neon)" filter="url(#glow)" opacity=".8"/>
+  <rect x="140" y="152" width="64" height="17" rx="8.5" fill="url(#neon)"/>
+</svg>
