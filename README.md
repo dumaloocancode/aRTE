@@ -1,10 +1,10 @@
 # aRTE
 
-**a Rich Text Editor.** A fast, keyboard-first notepad with tabs that never get lost, real formatting, reminders, and a text-first way to format without ever reaching for the mouse.
+**a(nother) Rich Text Editor.** A fast, keyboard-first notepad with tabs that never get lost, real formatting, reminders, and a text-first way to format without ever reaching for the mouse.
 
 ![aRTE in dark mode](docs/screenshot-dark.png)
 
-aRTE (say "art") started from one itch: a plain notepad is fast and out of the way, but it can't do headings, lists, colours or reminders. aRTE keeps that feel - tabs, instant start, a minimal toolbar - and adds what you actually reach for, with a keyboard-first way to format at its core: you type `bold_` or `heading_1` instead of hunting through menus.
+aRTE (say "art") started from one itch: I was tired of using a plain notepad, which is fast and out of the way, but it can't do headings, lists, colours or reminders. aRTE keeps that feel; tabs, instant start, a minimal toolbar and adds what you actually reach for, with a keyboard-first way to format at its core: you type `bold_` or `heading_1` instead of hunting through menus :)
 
 **The version in this repository is free to use.** The source is available to read, run and modify for your own use, but aRTE is owned by its author and nobody else may sell it, or a modified version of it. Future versions may add optional paid features (see the [roadmap](#roadmap)). See [License](#license).
 
